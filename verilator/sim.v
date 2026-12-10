@@ -15,6 +15,7 @@ module top #(
    input         tape_overlay,
    input         tape_rewind,
    input         tape_autostart,
+   input   [1:0] disk_mode,        // OSD Disk unit: 0 Auto, 1 On, 2 Off
    input         composite,        // the picture through rtl/pc6001_composite.sv
    input   [2:0] comp_bw,          // OSD B/W colours: bw_tv (rtl/pc6001_composite.sv), m4col (rtl/pc6001_vdg.sv)
 
@@ -154,7 +155,7 @@ pc6001 #(.TURBO(TURBO)) pc6001
    .sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
    .ddr_busy(ddr_busy), .ddr_burstcnt(), .ddr_addr(ddr_addr), .ddr_dout(ddr_dout),
    .ddr_dout_ready(ddr_dout_ready), .ddr_rd(ddr_rd), .ddr_din(ddr_din), .ddr_be(ddr_be), .ddr_we(ddr_we),
-   .disk_ready(disk_ready), .disk_too_big(), .disk_motor(disk_motor), .disk_unit(),
+   .disk_ready(disk_ready), .disk_too_big(), .disk_motor(disk_motor), .disk_unit(), .disk_mode(disk_mode),
 
    .cpu_addr(cpu_addr),
    .cpu_ce(cpu_ce),

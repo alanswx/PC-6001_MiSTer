@@ -1,11 +1,33 @@
-NEC PC-6001 for MiSTer - tester build 2026-11-13
+NEC PC-6001 for MiSTer - tester build 2026-12-09
 ================================================
 
 This is a work-in-progress core. It runs N60-BASIC, loads tapes, runs ROM
 cartridges and has the PC-6031 disk unit (two drives). Machine > Model also
 has the PC-6001mkII, the PC-6601 with its built-in drive and the
 PC-6001mkIISR (below). The 6601SR is not done (its ROMs have not been dumped).
-New in this build:
+New in this build (Danjuro's type-in reports, 2026-12-08/09):
+- Machine > Disk unit: Auto (default), On, Off. With Auto the disk unit is
+  connected only while a disk is in a drive (mounting the first disk
+  connects it and resets the machine). A connected unit costs BASIC memory
+  and adds "How Many Files?" on the later models, and tape software for a
+  machine without one can fail: Fruit Panic gave ?OM Error in 190 (mkII
+  mode 3), Jukugo Game ended in a row of ?IE Error or a reset (its data
+  fills the SR's memory to where the unit's work area would be).
+- Jukugo Game (mkIISR) starts by itself: mount jukugodata.p6 and the core
+  goes to the SR's mode 6 and types CLEAR ,&H9000, MON, R, B; at Ok mount
+  jukugo.p6 and CLOAD and RUN are typed. By hand: the SR's monitor prints
+  the "-" after R and B itself, so type R, Return (not "R-": ERROR!?).
+- Fixed: on the mkIISR a long monitor load could stop with "BREAK!!
+  ADDR=xxxx" or run off (an interrupt taken with the wrong vector).
+- Battlevader, Galaxy Wars, Bunseki Uchusenryakusha Game, Kamikaze: 1 page
+  (they are in the game list now). For tapes not in the list, a program
+  too long to load with 2 pages now gets 1 (it ended in ?OM Error).
+- Two-tape games with no reset at the second tape: Ichigo no Utage, Kirei
+  ni Naritai, Kyoufu - Toukousha no Noroi (wait for Ok after tape 1, mount
+  tape 2: CLOAD and RUN are typed).
+- beep8512Tape (The Akunin 3) showed only "Tape ready": its BASIC header
+  comes after other blocks. Now found: mode 6, CLOAD, RUN.
+Earlier (2026-11-13):
 - Tape auto-start now always goes to the tape's model: a PC-6001 tape
   mounted while Model is the mkII switches back to the PC-6001 (before, it
   stayed on the mkII and some tapes failed there), and a mkII tape that is
@@ -77,7 +99,7 @@ and software for the mkII, 6601 and mkIISR.
 Install
 -------
 Unzip this at the root of the SD card (/media/fat/). It puts:
-  _Computer/PC6001_20261113.rbf  the core
+  _Computer/PC6001_20261209.rbf  the core
   games/PC6001/boot.rom           BASICROM.60 + CGROM60.60 + DISK.ROM (22528 bytes;
                                   DISK.ROM is the disk unit's firmware)
   games/PC6001/boot1.rom          the mkII's ROMs: BASICROM.62 + VOICEROM.62 +

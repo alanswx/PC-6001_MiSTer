@@ -56,6 +56,19 @@
   part 2's mount. Windy Wolf: {next}. Slayer II's part 2 runs with the gap (part 3, loaded at the game's end, not
   run). AX-8 Galaxy Mission's two parts each start alone. All on Mister 126. Open: the hint "AT OK: MOUNT PART 2"
   did not show for Circumference's part 1 there; Legends of Star Arthur and Ankoku not run.
+- Testers' report 2026-12-08 (Danjuro, type-ins): Battlevader, Galaxy Wars, Bunseki Uchusenryakusha Game need 1
+  page (in the list; and a CLOAD image over 23400 bytes now means 1 page in mode 2). Fruit Panic's ?OM Error in mode
+  3 and Jukugo Game's crash after its data loaded were the disk unit's work area: OSD Disk unit, Auto (connected
+  only with a disk in a drive). Jukugo (SR, mode 6) is in the list: CLEAR ,&H9000, MON, R, B, then the program tape
+  with no reset; the SR monitor prints the "-" after R itself (typing it is "ERROR!?"). Ichigo no Utage's part 2:
+  {next}. Second batch (2026-12-09): Kamikaze 1 page (list); Kirei ni Naritai and Kyoufu - Toukousha no Noroi part 2
+  {next}; beep8512Tape (The Akunin 3: 794 bytes of other blocks before the D3h header) showed no command: the
+  header is now looked for in the first 2 KB. In the simulator one Jukugo load stopped at "BREAK!! ADDR=E49C": the
+  sub CPU's request rose a clock before its vector was in port A, and an acknowledge already begun for VRTC got
+  the last tape character as the vector (rtl/pc6001_sub.sv int_vector; and an acknowledge whose request was
+  withdrawn now gets that request's vector, rtl/pc6001.sv).
+  Open: after a CLOAD that ends in ?OM Error the motor stays on and "MOUNT THE NEXT TAPE" shows; the new
+  build on a MiSTer.
 - Composite for the mkII, PC-6601 and SR (done: their RGB as NTSC into the same decoder): tune against PC6001VX's
   NTSC filter and photos of real machines; the SR's 640-dot modes.
 

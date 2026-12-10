@@ -40,7 +40,7 @@ def basic_start(path):
     reads it: C401h / 8401h the PC-6001's BASIC with 16 / 32 KB, 8801h / C801h N60m-BASIC (mode 5). None: no BASIC
     header."""
     d = open(path, "rb").read()
-    k = d[:128].find(b"\xd3" * 10)   # up to 118 bytes of noise before the header, as rtl/tape_auto.sv allows
+    k = d[:2048].find(b"\xd3" * 10)   # the header within the first 2 KB, as rtl/tape_auto.sv allows
     if k < 0:
         return None
     i = k + 16

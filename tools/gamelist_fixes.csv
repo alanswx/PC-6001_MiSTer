@@ -20,3 +20,12 @@ fad31984,60,2,2,,{next}\nRUN,,,Cube Puzzle part 2: part 1 CLOADs it and stops at
 9c014938,60,1,2,,{next},,,Windy Wolf part 2: needs the machine code part 1's RUN left in memory: no reset (a reset stopped at How Many Pages? on Mister 126)
 6b9ef804,60,2,2,,CLOAD,,AT OK: MOUNT PART 2,Circumference - Onion House part 1: its RUN reads raw machine code from the tape, and this dump has the gap's noise as bytes before it: part 2 starts at the data, so only CLOAD is typed
 be0af4f8,60,2,2,,{next}\nRUN,,,Circumference - Onion House part 2: RUN (part 1 in memory) reads it from its first byte
+c92b4f8d,60,1,2,,{next},,,Ichigo no Utage part 2: part 1's RUN pokes the machine code and ends at Ok: no reset at part 2's mount (Danjuro)
+ffa7feb8,sr,6,,"clear ,&H9000",mon\nr\nb,,AT OK: MOUNT THE PROGRAM TAPE (JUKUGO),Jukugo Game's data: N66SR-BASIC's monitor reads it to 9A60h-E5FFh (R prints its own "-": R and Return); no disk unit or its work area is overwritten (Danjuro)
+6e386fd1,sr,6,,,{next},,,Jukugo Game's program: PEEKs the data the first tape left: no reset (Danjuro)
+63275c73,,2,1,,,,,Battlevader: CLOAD stores 26 KB (to EA85h): ?OM Error with 2 pages (Danjuro)
+73d09dd9,,2,1,,,,,Galaxy Wars: its loader moves the machine code up to EA4Bh over the stack 2 pages leave at DFxxh (Danjuro)
+0e5cd7cf,,2,1,,,,,Bunseki Uchusenryakusha Game: as Galaxy Wars (Danjuro)
+2353a521,,2,1,,,,,Kamikaze: the loader of Galaxy Wars (Danjuro)
+5910fe54,60,1,2,,{next},,,Kyoufu - Toukousha no Noroi part 2: needs the data part 1's RUN wrote: no reset at its mount (Danjuro)
+77ecdad6,mk2,5,2,,{next},,,Kirei ni Naritai part 2: needs what part 1's RUN left in memory: no reset at its mount (Danjuro)

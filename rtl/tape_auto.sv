@@ -10,6 +10,7 @@
 //  - the highest page its SCREEN statements (token 9Fh) use: SCREEN mode,active page,display page
 //  Against 404 tapes whose names give mode and pages, this gives the same mode and pages for 69% and more pages
 //  for 14%. Pressing Return at "How Many Pages?" gives 4 pages, so more pages costs only free memory.
+//  - what CLOAD stores (every byte up to ten 00h): more than 2 pages leave free in mode 2 means 1 page
 //
 //  - a monitor tape: six 9Ch, 0Dh 0Ah, then Intel-hex-like text records (":LLAAAA00 data.. sum") that N60m-BASIC's MON
 //    reads with R, ended by 1Ah. Mode 5 (4 pages), command MON then R0. Hudson Soft's loader (Babbulkund, Punch
@@ -110,11 +111,12 @@ module tape_auto
 // While downloading: the BASIC header, the first program's start and its SCREEN pages
 //----------------------------------------------------------------------------
 
-reg        basic;                 // ten D3h bytes at the start, or after up to 118 bytes of noise before them
-                                  // (Runner, Circumference - Onion House: dumps that begin before the header;
-                                  // CLOAD skips to the D3h run as on a real tape)
+reg        basic;                 // ten D3h bytes at the start, or within the first 2 KB: noise before them
+                                  // (Runner, Circumference - Onion House: dumps that begin before the header), or
+                                  // blocks the program reads another way (The Akunin 3 / beep8512Tape: 794 bytes
+                                  // of them first). CLOAD skips to the D3h run as on a real tape
 reg  [3:0] d3r;                   // D3h bytes in a row
-reg  [7:0] b_at;                  // where the program follows the header's name
+reg [10:0] b_at;                  // where the program follows the header's name
 reg  [2:0] ps;                    // parse state
 localparam P_SKIP = 3'd0, P_LINK1 = 3'd1, P_NUM0 = 3'd2, P_NUM1 = 3'd3, P_LINE1 = 3'd4, P_BODY = 3'd5,
            P_END = 3'd6;
@@ -125,6 +127,9 @@ reg        have_start;
 reg  [1:0] zrun;
 reg  [2:0] ss;                    // SCREEN statement state
 reg  [2:0] scr_pages;             // the highest page SCREEN names (1 if none)
+reg  [3:0] zr;                    // 00h bytes in a row after the name
+reg        cl_done;               // CLOAD's end was seen: ten 00h
+reg [16:0] cl_len;                // bytes CLOAD stores before them
 reg [31:0] tail;                  // the last four bytes
 reg [31:0] crc;                   // CRC-32 of the image (complemented: ~crc), for the game list
 
@@ -149,17 +154,18 @@ always @(posedge clk) begin
 		tail <= {data, tail[31:8]};
 		crc <= crc8(addr == 0 ? 32'hFFFFFFFF : crc, data);
 		if (addr == 0) begin
-			basic <= 1'b0; d3r <= data == 8'hD3 ? 4'd1 : 4'd0; b_at <= 8'd16;
+			basic <= 1'b0; d3r <= data == 8'hD3 ? 4'd1 : 4'd0; b_at <= 11'd16;
 			hex <= data == 8'h9C;
 			h_in <= 0; h_end <= 0; ent_ok <= 0; h_pages <= 0;
 			ps <= P_SKIP; have_start <= 0; zrun <= 0; ss <= 0; scr_pages <= 3'd1;
+			zr <= 0; cl_done <= 0;
 		end
 		else if (addr < 17'd10) begin
 			// six 9Ch, then the first record's line: 0Dh 0Ah ':'
 			if (addr < 17'd6 ? data != 8'h9C : addr == 17'd6 ? data != 8'h0D : addr == 17'd7 ? data != 8'h0A :
 			    addr == 17'd8 ? data != ":" : 1'b0) hex <= 1'b0;
 		end
-		else if (addr >= {9'd0, b_at} && basic) begin
+		else if (addr >= {6'd0, b_at} && basic) begin
 			case (ps)
 			P_SKIP:  if (data != 0) begin link[7:0] <= data; line_at <= addr; ps <= P_LINK1; end
 			P_LINK1: begin link[15:8] <= data; ps <= P_NUM0; end
@@ -182,9 +188,15 @@ always @(posedge clk) begin
 			default: ;
 			endcase
 		end
-		if (addr != 0 && addr < 17'd128 && !basic) begin
+		// CLOAD stores every byte up to ten 00h, whatever the lines' links say: machine code after the program's
+		// end comes in with it (Battlevader: 26 KB)
+		if (addr >= {6'd0, b_at} && basic && !cl_done) begin
+			zr <= data == 0 ? zr + 1'd1 : 4'd0;
+			if (data == 0 && zr == 4'd9) begin cl_done <= 1'b1; cl_len <= addr - 17'd9 - {6'd0, b_at}; end
+		end
+		if (addr != 0 && addr < 17'd2040 && !basic) begin
 			d3r <= data == 8'hD3 ? d3r + 1'd1 : 4'd0;
-			if (data == 8'hD3 && d3r == 4'd9) begin basic <= 1'b1; b_at <= addr[7:0] + 8'd7; end
+			if (data == 8'hD3 && d3r == 4'd9) begin basic <= 1'b1; b_at <= addr[10:0] + 11'd7; end
 		end
 		if (addr >= 17'd6 && hex && !h_end) begin
 			if (data == ":") begin h_in <= 1'b1; h_lo <= 0; h_i <= 0; end
@@ -358,8 +370,12 @@ wire [3:0] g_mode = !have_start ? 4'd0 :
                     text_start == 16'h8401 || (text_start == 16'h8001 && model == 2'd0) ? 4'd2 :
                     text_start == 16'h8001 && model == 2'd3 ? 4'd6 :
                     g_m5 ? 4'd5 : 4'd0;
+// Mode 2 gets 2 pages unless what CLOAD stores cannot fit under the second page: 23484 bytes are free with 2
+// pages, 30140 with 1 (?OM Error at the end of Battlevader's load; Eformn, AX-5 Quest)
+wire [17:0] cl_now = cl_done ? {1'b0, cl_len} : len - {7'd0, b_at};
+wire       cl_big = cl_now > 18'd23400;
 wire [2:0] g_min = text_start == 16'hC801 ? 3'd4 : text_start == 16'h8801 ? 3'd3 :
-                   g_mode == 4'd5 || g_mode == 4'd2 ? 3'd2 : 3'd1;
+                   g_mode == 4'd5 || (g_mode == 4'd2 && !cl_big) ? 3'd2 : 3'd1;
 wire [2:0] g_pages = scr_pages > g_min ? scr_pages : g_min;
 
 // a monitor tape needs N60m-BASIC's MON (not the PC-6001's BASIC)

@@ -72,11 +72,14 @@ wire [7:0] portc_rd = mode2 ? {obf, wie, ibf, rie, pc_int, portc[2:0]} : portc;
 reg crt = 1'b1;
 assign crt_on = crt;
 assign cg_sel = ~portc[2];
-assign int_vector = ibf ? porta_buf : porta;
 
 // sub CPU -> port A (STB pulse)
 reg       sub_wr;
 reg [7:0] sub_wdata;
+// The request rises with the sub CPU's strobe, a clock before the vector is in the latch: an acknowledge already
+// under way for a lower interrupt (the mkIISR's VRTC) picks the sub CPU then, and must not get the last data byte
+// (a tape character as the vector: N66SR-BASIC's monitor ran off in the middle of R, "BREAK!! ADDR=E49C").
+assign int_vector = sub_wr && mode2 ? sub_wdata : ibf ? porta_buf : porta;
 // command from the Z80, taken by the sub CPU at once
 reg       cmd_strobe;
 reg [7:0] cmd_byte;

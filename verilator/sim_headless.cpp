@@ -70,6 +70,7 @@ struct Options {
     bool        kbd_us = false;               // --kbd-us: OSD Keyboard = US (symbols); --type then types US keys
     bool        tape_turbo = false;           // --tape-turbo: OSD Tape speed 7x (the OSD default; here Normal)
     bool        tape_overlay = true;          // --no-tape-overlay: OSD Tape overlay Off
+    int         disk_mode = 1;                // --disk-auto: OSD Disk unit Auto (the OSD default; here On)
     bool        autostart = false;            // --autostart: OSD Tape auto-start On (the OSD default; here Off)
     struct JoyEv { uint32_t frame; int port; uint32_t bits; };
 struct TouchEv { uint32_t frame; int x, y, pen; };
@@ -105,6 +106,7 @@ static void usage()
 "  --tape FILE            load a .p6/.cas tape image (OSD Load Tape); --tape-turbo: OSD Tape speed 7x\n"
 "  --tape2 FRAME:FILE     mount another tape at FRAME, as with the OSD (a game's second tape)\n"
 "  --no-tape-overlay      OSD Tape overlay Off (no status bar while the tape plays)\n"
+"  --disk-auto            OSD Disk unit Auto: the unit is connected only while a disk is in a drive (here: On)\n"
 "  --autostart            OSD Tape auto-start On: a mounted tape resets the machine and types what it needs\n"
 "  --after-motor TEXT     type TEXT 20 frames after the tape motor stops (repeatable: one per stop, in order)\n"
 "  --stop-after-motor N   stop once the motor has stopped (after every --after-motor text) and stayed off\n"
@@ -201,6 +203,7 @@ static bool parse_args(int argc, char **argv, Options &o)
         else if (a == "--main-start" && i + 1 < argc) o.main_gap = atoi(argv[++i]);
         else if (a == "--no-tape-overlay") o.tape_overlay = false;
         else if (a == "--autostart") o.autostart = true;
+        else if (a == "--disk-auto") o.disk_mode = 0;
         else if (a == "--reset-at") o.resets.insert(parse_num(next()));
         else if (a == "--touch") {
             Options::TouchEv t;
@@ -669,6 +672,7 @@ int Sim::run()
     top->comp_bw = opt.composite > 0 ? opt.composite : opt.bw;
     top->tape_overlay = opt.tape_overlay;
     top->tape_autostart = opt.autostart;
+    top->disk_mode = opt.disk_mode;
     top->tape_rewind = 0;
     top->reset = 1;
     top->ps2_key = 0;

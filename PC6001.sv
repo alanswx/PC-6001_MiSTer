@@ -59,7 +59,8 @@ assign VIDEO_ARY = (!ar) ? 12'd7 : 12'd0;
 // act at once.
 // Status bits: 0 reset, 1 memory, 2 unused (old Fast tape), 3 rewind tape, 4 tape speed, 5 tape overlay,
 // 6 swap Alt/Win keys, 7 remove cartridge, 8 keyboard, 9 touch panel, 10 video, 11-13 B/W colours (the black/white
-// graphics mode on a TV; in RGB, mode 4 coloured as PC6001VX does), 14-15 model, 16 tape auto-start, 121-122 aspect ratio.
+// graphics mode on a TV; in RGB, mode 4 coloured as PC6001VX does), 14-15 model, 16 tape auto-start, 17-18 disk unit,
+// 121-122 aspect ratio.
 `include "build_id.v"
 // Tape turbo factor: the Z80 and the tape run TURBO times as fast while the motor relay is on (rtl/pc6001.sv)
 localparam int TURBO = 7;
@@ -89,6 +90,7 @@ localparam CONF_STR = {
 	"P1O[4],Tape speed,", 8'h30 + 8'(TURBO), "x,Normal;",
 	"P1O[16],Tape auto-start,On,Off;",
 	"P1-;",
+	"P1O[18:17],Disk unit,Auto,On,Off;",
 	"P1T[7],Remove cartridge;",
 	"P1T[3],Rewind tape;",
 
@@ -206,7 +208,7 @@ always @(posedge clk_sys) begin
 		status_set <= 1'b1;
 	end
 end
-wire osd_pending = {status[15:14], status[1], status[122:121]} != {cfg[15:14], cfg[1], cfg[122:121]};
+wire osd_pending = {status[18:17], status[15:14], status[1], status[122:121]} != {cfg[18:17], cfg[15:14], cfg[1], cfg[122:121]};
 
 // Swap Alt/Win keys (acts at once): the Win keys become GRAPH and the Alt keys nothing
 wire [8:0] key_code = ps2_key_raw[8:0];
@@ -322,6 +324,7 @@ pc6001 #(.TURBO(TURBO)) pc6001
 	.disk_ready(disk_ready),
 	.disk_too_big(disk_too_big),
 	.disk_motor(disk_motor),
+	.disk_mode(cfg[18:17]),
 	.disk_unit(disk_unit),
 
 	.cpu_addr(), .cpu_ce(), .cpu_m1_n(),

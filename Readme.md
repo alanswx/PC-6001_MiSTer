@@ -42,6 +42,7 @@ The menu follows the MiSTer computer-core OSD and tape standards:
 | Model | Machine | PC-6001 (default), PC-6001mkII (its ROMs in boot1.rom, below), PC-6601 (boot2.rom) or PC-6001mkIISR (boot3.rom) |
 | Tape speed | Machine | 7x (default) or Normal; taken when the motor starts |
 | Tape auto-start | Machine | On (default): mounting a tape resets the machine and types what it needs (below); Off |
+| Disk unit | Machine | Auto (default): the PC-6031 is connected while a disk is in a drive (mounting the first one connects it and resets the machine); On; Off. A connected unit costs BASIC memory and adds "How Many Files?" on the later models, so tapes run without it. Taken at a reset |
 | Remove cartridge | Machine | button: takes the cartridge out and resets to BASIC |
 | Rewind tape | Machine | button |
 | Aspect ratio | Video | |
@@ -111,6 +112,10 @@ cat BASICROM.60 CGROM60.60 DISK.ROM > boot.rom
 
 A 20 KB boot.rom (no DISK.ROM) has no disk unit: ports D0h-D3h read FFh, as with nothing connected, and a disk
 mounted then gives "No disk unit".
+
+OSD Machine > Disk unit decides when the unit is connected: with Auto only while a disk is in a drive, as tape
+software written for a machine without one expects (Fruit Panic gives ?OM Error in the mkII's mode 3 with a unit;
+Jukugo Game's data fills the mkIISR's memory up to where a unit's work area would be).
 
 For the PC-6001mkII, `boot1.rom` (96 KB) in the same folder, in MAME's order: `BASICROM.62` (32 KB),
 `VOICEROM.62` (16 KB), `CGROM60.62`, `CGROM60m.62` (8 KB each), `KANJIROM.62` (32 KB):

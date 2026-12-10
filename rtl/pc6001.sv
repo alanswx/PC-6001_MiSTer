@@ -87,6 +87,7 @@ module pc6001 #(
 	output            cart_too_big,    // the image was larger than 16 KB (cut off)
 
 	// PC-6031 disk unit (rtl/pc6031.sv): its firmware is DISK.ROM at 5000h in the ROM download; drives 1 and 2
+	input       [1:0] disk_mode,       // OSD Disk unit: 0 Auto (connected while a disk is in a drive), 1 On, 2 Off
 	input       [1:0] img_mounted,
 	input             img_readonly,
 	input      [63:0] img_size,
@@ -111,7 +112,7 @@ module pc6001 #(
 	output            disk_ready,
 	output            disk_too_big,
 	output            disk_motor,
-	output            disk_unit,       // DISK.ROM was loaded: the unit is connected
+	output            disk_unit,       // DISK.ROM was loaded and the unit is not Off: a disk can go in
 
 	// debug / simulation
 	output     [15:0] cpu_addr,
@@ -203,7 +204,8 @@ wire        busrq;
 reg         wait_n;
 
 wire auto_reset;   // rtl/tape_auto.sv: a tape mounted with Tape auto-start on
-wire reset_dl = reset | auto_reset | (ioctl_download & (ioctl_index[5:0] == 6'd0 | ioctl_index[5:0] == 6'd2));
+wire disk_reset;   // a disk put in with the unit not connected (OSD Disk unit: Auto)
+wire reset_dl = reset | auto_reset | disk_reset | (ioctl_download & (ioctl_index[5:0] == 6'd0 | ioctl_index[5:0] == 6'd2));
 wire rs_busy;
 wire cpu_reset = reset_dl | rs_busy;
 wire [2:0] rs_sets;   // and while the ROM store copies the model's ROMs
@@ -753,7 +755,7 @@ tape_auto tape_auto
 	.reset(cpu_reset),
 	.model(model),
 	.ram16k(ram16k),
-	.drives(disk_unit | p66),
+	.drives(unit_on | p66),
 	.enable(tape_autostart),
 	.models({rs_sets, 1'b1}),
 	.model_set(model_set),
@@ -897,7 +899,24 @@ always @(posedge clk_sys) begin
 	if (rom_wr && ioctl_addr == 0) disk_rom_ok <= 0;
 	else if (rom_wr && ioctl_addr[24:0] == 25'h57ff) disk_rom_ok <= 1'b1;
 end
-assign disk_unit = disk_rom_ok;
+assign disk_unit = disk_rom_ok && disk_mode != 2'd2;
+
+// The unit is connected at a reset: always (On), never (Off), or while a disk is in a drive (Auto). BASIC looks
+// for it only when it starts, and a connected unit costs memory: the mkII's modes 3-5 and N66SR-BASIC ask "How
+// Many Files?" and keep a work area even for 0 (Fruit Panic's ?OM Error in mode 3; Jukugo Game's data, loaded up
+// to E5FFh on the mkIISR, went over it). In Auto a disk put in with no unit connects it and resets the machine.
+reg  [1:0] disk_in = 0;
+reg        unit_on = 0;
+reg  [4:0] dk_rst = 0;
+wire       unit_want = disk_rom_ok && (disk_mode == 2'd1 || (disk_mode == 2'd0 && |disk_in));
+assign     disk_reset = dk_rst != 0;
+always @(posedge clk_sys) begin
+	if (img_mounted[0]) disk_in[0] <= img_size != 0;
+	if (img_mounted[1]) disk_in[1] <= img_size != 0;
+	if (dk_rst != 0) dk_rst <= dk_rst - 1'd1;
+	if (cpu_reset) unit_on <= unit_want;
+	else if (unit_want && !unit_on && !p66) dk_rst <= 5'd31;
+end
 
 pc6031 fdd
 (
@@ -906,7 +925,7 @@ pc6031 fdd
 	.rom_wr(rom_wr && ioctl_addr[24:11] == 14'h00a),
 	.rom_addr(ioctl_addr[10:0]),
 	.rom_d(ioctl_dout),
-	.rom_ok(disk_rom_ok),
+	.rom_ok(unit_on),
 	.dd(sr),
 	.addr(A[1:0]),
 	.rd(io_rd & sel_fdd),
@@ -1127,18 +1146,31 @@ wire [7:0] vec_now = timer_pend ? timer_vec : sub_pend ? sub_vec : vrtc_vec;
 assign int_n = ~(timer_pend | sub_pend | vrtc_pend);
 
 // The vector is decided at the start of the acknowledge cycle and held for it.
+// A request can go away between the Z80 taking it (the end of an instruction) and the acknowledge that follows:
+// the sub CPU withdraws its own once its data byte is out (rtl/pc6001_sub.sv), and port A then holds the data, not
+// the vector. That acknowledge gets the vector the request had while it was up, and the sub CPU is not told: its
+// data byte stays in port A for the handler. (It got VRTC's vector before, through a table entry nothing had set:
+// N66SR-BASIC's monitor ran off to D9F3h in the middle of R, "BREAK!! ADDR=E49C", Jukugo Game's data.)
+wire       any_pend = timer_pend | sub_pend | vrtc_pend;
+reg  [7:0] last_vec;
+reg  [1:0] last_pick;
+wire [7:0] vec_ack = any_pend ? vec_now : last_vec;
 reg [7:0] int_vec;
 always @(posedge clk_sys) begin
 	sub_ack <= 1'b0;
+	if (any_pend) begin last_vec <= vec_now; last_pick <= int_pick; end
 	if (inta_s) begin
-		int_src <= int_pick;
-		int_vec <= vec_now;
-		if (int_pick == 2'd1) sub_ack <= 1'b1;
+		int_src <= any_pend ? int_pick : last_pick;
+		int_vec <= vec_ack;
+		if (any_pend && int_pick == 2'd1) sub_ack <= 1'b1;
+		// synthesis translate_off
+		if (!any_pend) $display("[int] acknowledge with the request gone: vector %h (source %0d)", last_vec, last_pick);
+		// synthesis translate_on
 	end
 end
 
 always @(*) begin
-	if (inta) cpu_din = inta_d ? int_vec : vec_now;
+	if (inta) cpu_din = inta_d ? int_vec : vec_ack;
 	else if (~mreq_n) cpu_din = mem_dout;
 	else cpu_din = io_dout;
 end
