@@ -199,12 +199,15 @@ reg [127:0] status_in;
 reg         status_set;
 wire        model_set;
 wire  [1:0] model_req;
+wire        ram_set, ram_req;          // Memory follows the tape too (they may come in the same clock)
 always @(posedge clk_sys) begin
 	status_set <= 1'b0;
 	if (reset) cfg <= status;
-	else if (model_set) begin
-		cfg[15:14] <= model_req;
-		status_in <= {status[127:16], model_req, status[13:0]};
+	else if (model_set || ram_set) begin
+		if (model_set) cfg[15:14] <= model_req;
+		if (ram_set) cfg[1] <= ram_req;
+		status_in <= {status[127:16], model_set ? model_req : status[15:14], status[13:2],
+		              ram_set ? ram_req : status[1], status[0]};
 		status_set <= 1'b1;
 	end
 end
@@ -300,6 +303,8 @@ pc6001 #(.TURBO(TURBO)) pc6001
 	.hint_force(hint_force),
 	.model_set(model_set),
 	.model_req(model_req),
+	.ram_set(ram_set),
+	.ram_req(ram_req),
 	.cart_too_big(cart_too_big),
 	.img_mounted(img_mounted),
 	.img_readonly(img_readonly),

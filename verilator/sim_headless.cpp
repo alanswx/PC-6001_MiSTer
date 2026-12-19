@@ -55,8 +55,10 @@ struct Options {
     std::string basic_rom, cg_rom;        // --rom-dir DIR: DIR/BASICROM.60, DIR/CGROM60.60
     bool        ram16k = false;
     std::string tape_file;                // --tape FILE: .p6/.cas image through ioctl index 1
-    uint32_t    tape2_frame = 0;          // --tape2 FRAME:FILE: another tape mounted at FRAME (a tape swap)
-    std::string tape2_file;
+    std::vector<std::pair<uint32_t, std::string>> tape2;   // --tape2 FRAME:FILE: another tape mounted at FRAME (a
+                                          // tape swap); may be given more than once
+    std::vector<std::string> tape_next;   // --tape-next FILE: mounted when a program has waited 2 s at the tape's end
+                                          // (what "MOUNT THE NEXT TAPE" asks for); one per wait
     std::string cart_file;                // --cart FILE: cartridge ROM through ioctl index 2
     std::string disk_rom;                 // DIR/DISK.ROM from --rom-dir: the PC-6031's firmware, at 5000h of boot.rom
     std::string rom_dir = "../rom";       // boot1.rom (the mkII's ROMs) is made from DIR/*.62
@@ -104,7 +106,8 @@ static void usage()
 "                         leave it out); --disk-out FILE writes the image as the drive left it\n"
 "  --disk2 FILE           mount a .d88 in drive 2 (OSD Disk 2); --disk2-out FILE as --disk-out\n"
 "  --tape FILE            load a .p6/.cas tape image (OSD Load Tape); --tape-turbo: OSD Tape speed 7x\n"
-"  --tape2 FRAME:FILE     mount another tape at FRAME, as with the OSD (a game's second tape)\n"
+"  --tape2 FRAME:FILE     mount another tape at FRAME, as with the OSD (a game's second tape); repeatable\n"
+"  --tape-next FILE       mount FILE when a program has waited 2 s at the tape's end; repeatable (one per wait)\n"
 "  --no-tape-overlay      OSD Tape overlay Off (no status bar while the tape plays)\n"
 "  --disk-auto            OSD Disk unit Auto: the unit is connected only while a disk is in a drive (here: On)\n"
 "  --autostart            OSD Tape auto-start On: a mounted tape resets the machine and types what it needs\n"
@@ -193,7 +196,8 @@ static bool parse_args(int argc, char **argv, Options &o)
         else if (a == "--cgrom") o.cg_rom = next();
         else if (a == "--ram16k") o.ram16k = true;
         else if (a == "--tape") o.tape_file = next();
-        else if (a == "--tape2") { if (!pair("FRAME:FILE", o.tape2_frame, o.tape2_file)) return false; }
+        else if (a == "--tape2") { uint32_t f; if (!pair("FRAME:FILE", f, rest)) return false; o.tape2.push_back({f, rest}); }
+        else if (a == "--tape-next") o.tape_next.push_back(next());
         else if (a == "--cart") o.cart_file = next();
         else if (a == "--tape-turbo" || a == "--tape-fast") o.tape_turbo = true;
         else if (a == "--kbd-us") o.kbd_us = true;
@@ -723,14 +727,39 @@ int Sim::run()
     auto range = ps2_schedule.equal_range(frame);
     for (auto it = range.first; it != range.second; ++it) ps2_queue.push_back(it->second);
 
-    bool tape2 = !opt.tape2_file.empty();
+    size_t next_i = 0;
+    uint32_t wait_from = 0, seen_frame = frame;
+    bool hint_was = false;
     while (frame <= opt.stop_frame && !done && !Verilated::gotFinish()) {
-        if (tape2 && frame == opt.tape2_frame) {
-            std::vector<uint8_t> t;
-            if (!read_file(opt.tape2_file, t)) { fprintf(stderr, "cannot read tape %s\n", opt.tape2_file.c_str()); return 2; }
-            ioctl_load(0, t, tape_index(opt.tape2_file));
-            if (!opt.quiet) fprintf(stderr, "[sim] tape 2 at frame %u: '%s', %zu bytes\n", frame, opt.tape2_file.c_str(), t.size());
-            tape2 = false;
+        if (frame != seen_frame) {
+            // once a frame: tape swaps, and the hint as it comes and goes
+            seen_frame = frame;
+            std::string file;
+            for (auto &t2 : opt.tape2) if (t2.first == frame) file = t2.second;
+            bool waiting = top->tape_motor && top->tape_length && top->tape_position >= top->tape_length;
+            if (!waiting) wait_from = frame;
+            else if (frame - wait_from == 120 && next_i < opt.tape_next.size()) file = opt.tape_next[next_i++];
+            if (!file.empty()) {
+                std::vector<uint8_t> t;
+                if (!read_file(file, t)) { fprintf(stderr, "cannot read tape %s\n", file.c_str()); return 2; }
+                ioctl_load(0, t, tape_index(file));
+                if (!opt.quiet) fprintf(stderr, "[sim] tape swap at frame %u: '%s', %zu bytes\n", frame, file.c_str(), t.size());
+                wait_from = frame;
+            }
+            bool hint = top->rootp->top__DOT__hint_show;
+            if (hint != hint_was && !opt.quiet) {
+                char txt[49];
+                for (int i = 0; i < 48; i++) {
+                    int bit = 383 - 8 * i;       // the first character is in [383:376]
+                    uint8_t c = (top->rootp->top__DOT__hint_text[bit / 32] >> (bit % 32 - 7)) & 0xFF;
+                    txt[i] = c == 1 ? '~' : c >= 32 && c < 127 ? c : '.';
+                }
+                txt[48] = 0;
+                if (hint) fprintf(stderr, "[sim] frame %u: hint on  '%.24s' / '%.24s'%s\n", frame, txt, txt + 24,
+                                  top->rootp->top__DOT__hint_two ? "" : " (one line: the second)");
+                else fprintf(stderr, "[sim] frame %u: hint off\n", frame);
+                hint_was = hint;
+            }
         }
         clock();
     }

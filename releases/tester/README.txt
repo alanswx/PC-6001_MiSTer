@@ -1,11 +1,28 @@
-NEC PC-6001 for MiSTer - tester build 2026-12-09
+NEC PC-6001 for MiSTer - tester build 2026-12-15
 ================================================
 
 This is a work-in-progress core. It runs N60-BASIC, loads tapes, runs ROM
 cartridges and has the PC-6031 disk unit (two drives). Machine > Model also
 has the PC-6001mkII, the PC-6601 with its built-in drive and the
 PC-6001mkIISR (below). The 6601SR is not done (its ROMs have not been dumped).
-New in this build (Danjuro's type-in reports, 2026-12-08/09):
+New in this build (Danjuro's reports, 2026-12-10 and 12-15):
+- Slayer II: "TYPE RUN" no longer stays over the game. Part 1 loads and
+  starts part 2 itself: mount it at "MOUNT THE NEXT TAPE", nothing is typed.
+- Twinkling Stars: part 2 no longer resets the machine (mkII, mode 5; part
+  1 loads it itself: mount it at "MOUNT THE NEXT TAPE").
+- Save Me, White Road: no reset at part 2 (wait for Ok after part 1, mount
+  part 2: CLOAD and RUN are typed).
+- White Road needs a 16 KB PC-6001: with auto-start, Memory now follows the
+  tape as Model does (16 KB for the few tapes that need it, 32 KB for the
+  others).
+- 1 page for 14 more mode 2 tapes that failed with 2: Uchusenryakusha Game,
+  Lunar City SOS, Legend, Lupin 60, Cross Rally (and Color, Takumi),
+  Ultraman, Memory, Yosaku, Snake World, ...
+- The Sppy (I/O): 3 pages. Mount tape 1; at "MOUNT THE NEXT TAPE" mount the
+  title screen tape. Nothing else to type (the loader waits for the tape).
+- Fruit Panic: the Append tape hint reads "FOR THE APPEND TAPE: MENU 3, Y,
+  THEN MOUNT IT".
+Earlier (2026-12-09, Danjuro's type-in reports):
 - Machine > Disk unit: Auto (default), On, Off. With Auto the disk unit is
   connected only while a disk is in a drive (mounting the first disk
   connects it and resets the machine). A connected unit costs BASIC memory
@@ -99,7 +116,7 @@ and software for the mkII, 6601 and mkIISR.
 Install
 -------
 Unzip this at the root of the SD card (/media/fat/). It puts:
-  _Computer/PC6001_20261209.rbf  the core
+  _Computer/PC6001_20261215.rbf  the core
   games/PC6001/boot.rom           BASICROM.60 + CGROM60.60 + DISK.ROM (22528 bytes;
                                   DISK.ROM is the disk unit's firmware)
   games/PC6001/boot1.rom          the mkII's ROMs: BASICROM.62 + VOICEROM.62 +

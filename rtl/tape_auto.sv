@@ -11,6 +11,9 @@
 //  Against 404 tapes whose names give mode and pages, this gives the same mode and pages for 69% and more pages
 //  for 14%. Pressing Return at "How Many Pages?" gives 4 pages, so more pages costs only free memory.
 //  - what CLOAD stores (every byte up to ten 00h): more than 2 pages leave free in mode 2 means 1 page
+//  - a CLEAR statement (token 99h) whose top of memory is above E000h, where the second page begins: 1 page
+//    in mode 2 (Legend's CLEAR 1000,&HECFF is ?FC Error with 2). None of the 332 tagged PC-6001 BASIC tapes
+//    with 2 or more pages has one.
 //
 //  - a monitor tape: six 9Ch, 0Dh 0Ah, then Intel-hex-like text records (":LLAAAA00 data.. sum") that N60m-BASIC's MON
 //    reads with R, ended by 1Ah. Mode 5 (4 pages), command MON then R0. Hudson Soft's loader (Babbulkund, Punch
@@ -55,6 +58,18 @@
 //  A later part of a program (the list's keys begin with 18h; "{next}" in tools/gamelist_fixes.csv): what the
 //  tape before it left in memory is needed, so there is no reset and no menu answers: only the command is typed,
 //  and only when the tape before was typed through with no reset since.
+//
+//  A tape the program before loads and starts itself (the list's keys are 19h; "{none}"): Slayer II's parts 2 and
+//  3, Twinkling Stars' part 2. Nothing is typed or shown for it and its mount never resets, whenever it comes
+//  (part 3 may be mounted while the game runs). Only "MOUNT THE NEXT TAPE" still shows at its end.
+//
+//  Memory (the PC-6001's 16 or 32 KB) follows the tape as the model does, with the same reset: 32 KB for a tape
+//  that needs it (the list's mode 2, or a BASIC text below C000h), 16 KB for one the list marks (keys 1Ah;
+//  "{16k}": White Road runs machine code it prints into the text screen at C2A0h, where only a 16 KB machine
+//  has it). With auto-start Off the first hint line says "32 KB" or "16 KB".
+//
+//  A tape the list does not know that comes to a waiting program: what to type after it stops ("TYPE RUN") shows
+//  for 10 s only, since the program may have started it by itself.
 //============================================================================
 
 module tape_auto
@@ -68,6 +83,8 @@ module tape_auto
 	input       [3:0] models,         // the models whose ROMs were loaded (bit n: model n)
 	output reg        model_set = 0,  // one clk: switch OSD Model to model_req (the game list's, before typing)
 	output reg  [1:0] model_req,
+	output reg        ram_set = 0,    // one clk: switch OSD Memory to ram_req (1: 16 KB)
+	output reg        ram_req,
 
 	// the image as it downloads (addresses from 0, one after another)
 	input             dl,
@@ -127,6 +144,10 @@ reg        have_start;
 reg  [1:0] zrun;
 reg  [2:0] ss;                    // SCREEN statement state
 reg  [2:0] scr_pages;             // the highest page SCREEN names (1 if none)
+reg  [2:0] ks;                    // CLEAR statement state
+reg  [1:0] kn;                    // hex digits taken
+reg [11:0] kv;
+reg        clr_hi;                // a CLEAR n,&Hxxxx above E000h
 reg  [3:0] zr;                    // 00h bytes in a row after the name
 reg        cl_done;               // CLOAD's end was seen: ten 00h
 reg [16:0] cl_len;                // bytes CLOAD stores before them
@@ -157,7 +178,7 @@ always @(posedge clk) begin
 			basic <= 1'b0; d3r <= data == 8'hD3 ? 4'd1 : 4'd0; b_at <= 11'd16;
 			hex <= data == 8'h9C;
 			h_in <= 0; h_end <= 0; ent_ok <= 0; h_pages <= 0;
-			ps <= P_SKIP; have_start <= 0; zrun <= 0; ss <= 0; scr_pages <= 3'd1;
+			ps <= P_SKIP; have_start <= 0; zrun <= 0; ss <= 0; scr_pages <= 3'd1; ks <= 0; clr_hi <= 0;
 			zr <= 0; cl_done <= 0;
 		end
 		else if (addr < 17'd10) begin
@@ -232,6 +253,9 @@ function automatic [31:0] crc8(input [31:0] c, input [7:0] d);
 	crc8 = x;
 endfunction
 
+wire       k_dig = data >= "0" && data <= "9" || data >= "A" && data <= "F" || data >= "a" && data <= "f";
+wire [3:0] k_nib = data <= "9" ? data[3:0] : data[3:0] + 4'd9;
+
 // SCREEN a[,b[,c]] with digits 1-4: the pages b and c
 task scan(input [7:0] c);
 	if (c == 8'h9F) ss <= 3'd1;
@@ -247,6 +271,20 @@ task scan(input [7:0] c);
 		if (c >= "1" && c <= "4" && c[2:0] > scr_pages) scr_pages <= c[2:0];
 		ss <= 3'd0;
 	end
+	default: ;
+	endcase
+	// CLEAR n,&Hxxxx: the fourth hex digit completes the address
+	if (c == 8'h99) ks <= 3'd1;
+	else if (c != " ") case (ks)
+	3'd1: ks <= c >= "0" && c <= "9" ? 3'd1 : c == "," ? 3'd2 : 3'd0;
+	3'd2: ks <= c == "&" ? 3'd3 : 3'd0;
+	3'd3: begin ks <= c == "H" || c == "h" ? 3'd4 : 3'd0; kn <= 0; end
+	3'd4: if (k_dig) begin
+		kv <= {kv[7:0], k_nib};
+		kn <= kn + 1'd1;
+		if (kn == 2'd3) begin ks <= 0; if ({kv, k_nib} > 16'hE000) clr_hi <= 1'b1; end
+	end
+	else ks <= 0;
 	default: ;
 	endcase
 endtask
@@ -279,6 +317,8 @@ always @(posedge clk) g_q <= gl_entry(gi);
 always @(posedge clk) p_q <= gl_byte(pa);
 reg        l_hit, l_cmd, l_hint, l_two;
 reg        l_next;                // the keys began with 18h: a later part of the last tape's program
+reg        l_16k;                 // the keys have 1Ah: the PC-6001 with 16 KB
+reg        l_none;                // the keys are 19h: the program before loads and starts this tape itself
 reg  [2:0] l_model, l_mode, l_pages;
 reg [383:0] l_text;
 reg  [1:0] rs;                    // the record's part: the keys, the hint, the count, the bytes
@@ -298,7 +338,7 @@ always @(posedge clk) begin
 	info_done <= info_new;
 	if (dl) begin
 		fs <= F_IDLE; rd_busy <= 0; p6t <= 0; f_start <= 0; ask_len <= 0;
-		l_hit <= 0; l_cmd <= 0; l_hint <= 0; l_two <= 0; l_next <= 0; l_model <= 0; l_mode <= 0; l_pages <= 0;
+		l_hit <= 0; l_cmd <= 0; l_hint <= 0; l_two <= 0; l_next <= 0; l_none <= 0; l_16k <= 0; l_model <= 0; l_mode <= 0; l_pages <= 0;
 	end
 	else if (old_dl) begin
 		// the download just ended: a footer at the place the last four bytes give?
@@ -343,6 +383,8 @@ always @(posedge clk) begin
 			case (rs)
 			2'd0: if (p_q == 0) begin rs <= 2'd1; ri <= 0; end
 			      else if (p_q == 8'h18) l_next <= 1'b1;
+			      else if (p_q == 8'h19) l_none <= 1'b1;
+			      else if (p_q == 8'h1A) l_16k <= 1'b1;
 			      else begin ask[ri] <= p_q; ask_len <= {1'b0, ri} + 1'd1; l_cmd <= 1'b1; ri <= ri + 1'd1; end
 			2'd1: if (p_q == 0) rs <= 2'd2;
 			      else if (p_q == 8'h0A) begin ri <= 6'd24; l_two <= 1'b1; end
@@ -375,7 +417,7 @@ wire [3:0] g_mode = !have_start ? 4'd0 :
 wire [17:0] cl_now = cl_done ? {1'b0, cl_len} : len - {7'd0, b_at};
 wire       cl_big = cl_now > 18'd23400;
 wire [2:0] g_min = text_start == 16'hC801 ? 3'd4 : text_start == 16'h8801 ? 3'd3 :
-                   g_mode == 4'd5 || (g_mode == 4'd2 && !cl_big) ? 3'd2 : 3'd1;
+                   g_mode == 4'd5 || (g_mode == 4'd2 && !cl_big && !clr_hi) ? 3'd2 : 3'd1;
 wire [2:0] g_pages = scr_pages > g_min ? scr_pages : g_min;
 
 // a monitor tape needs N60m-BASIC's MON (not the PC-6001's BASIC)
@@ -392,7 +434,7 @@ wire       need32 = model == 2'd0 && (l_mode != 0 ? l_mode == 3'd2 : have_start 
 // the command: the footer's, MON 0Dh R0 0Ah for a monitor tape, or CLOAD 0Ah RUN 0Dh for a BASIC tape; then
 // with a disk unit and Hudson's loader: a wait, G and the word at F89Fh, 0Dh
 wire       own_cmd = (p6t && f_start || l_cmd) && ask_len != 0;
-wire       has_cmd = own_cmd || basic || mon;
+wire       has_cmd = (own_cmd || basic || mon) && !l_none;
 wire       g_on    = mon && ent_ok == 2'b11 && drives;
 wire [6:0] base_len = own_cmd ? ask_len : mon ? 7'd7 : 7'd10;
 wire [6:0] cmd_len = base_len + (g_on ? 7'd8 : 7'd0);
@@ -455,7 +497,8 @@ wire auto_ok = has_cmd && known && (own_cmd || !mon || ent_ok == 2'b11);
 // the mkII for a monitor tape or a BASIC text at 8801h / C801h (N60m-BASIC), and for a footer's modes 3-5; the
 // mkIISR for a footer's mode 6. Switched to when its ROMs are there and it is above the running one, or, for the
 // list's, below it: a PC-6001 tape goes back to the PC-6001 (not every one runs in the mkII's modes 1 and 2).
-// A mkII tape stays on a PC-6601.
+// A mkII tape stays on a PC-6601. No switch down under a program that waits for the tape (sw_now): the list is
+// then more likely wrong about a part 2 than the user is.
 wire [1:0] l_m = 2'(l_model - 3'd1);
 wire       l_exact = l_hit && l_model != 0;
 wire       f_ok = p6t && f_basic != 0 && f_basic <= 8'd6 && f_page != 0 && f_page <= 8'd4;
@@ -466,13 +509,13 @@ wire [1:0] t_model = l_mode != 0 ? 2'd0 :
 wire [1:0] want = l_exact ? l_m : t_model;
 wire       w_up = want > model;
 wire       w_down = l_exact && want < model && !(want == 2'd1 && model == 2'd2);
-wire       switch = enable && (w_up || w_down) && models[want];
+wire       switch = enable && (w_up || w_down) && models[want] && !l_none;
 // above it and not switched to: only the wrong-model hint, no typing
 wire       l_above = w_up && !switch;
 
 // synthesis translate_off
-always @(posedge clk) if (info_done) $display("[tape_auto] list crc %h hit %0d model %0d mode %0d pages %0d cmd %0d hint %0d switch %0d to %0d cont %0d next %0d ran %0d",
-                                               ~crc, l_hit, l_model, l_mode, l_pages, l_cmd, l_hint, switch, want, cont, l_next, ran);
+always @(posedge clk) if (info_done) $display("[tape_auto] list crc %h hit %0d model %0d mode %0d pages %0d cmd %0d hint %0d switch %0d to %0d cont %0d next %0d none %0d ran %0d",
+                                               ~crc, l_hit, l_model, l_mode, l_pages, l_cmd, l_hint, sw_now, want, cont, l_next, l_none, ran);
 always @(posedge clk) if (info_done) $display("[tape_auto] hex %0d ent %h/%0d hpg %0d basic %0d start %h scr %0d p6t %0d fb %0d fp %0d st %0d ask %0d mode %0d pages %0d cmd %0d ok %0d", hex, ent, ent_ok, h_pages, basic, text_start, scr_pages, p6t, f_basic, f_page, f_start, ask_len, mode, pages, has_cmd, auto_ok);
 // synthesis translate_on
 
@@ -493,6 +536,11 @@ wire       frame = vblank && !old_vb;
 wire [8:0] cur  = ip < pre_len ? pre_at(ip[3:0]) : {1'b1, cmd_at(7'(ip - pre_len))};
 wire [7:0] nxt  = ip + 1'd1 < pre_len ? pre_at(4'(ip + 1'd1)) : cmd_at(7'(ip + 1'd1 - pre_len));
 wire       at_end = ip >= pre_len + cmd_len;
+wire       sw_now = switch && !(cont && !w_up);
+// the memory the tape wants on the PC-6001 it will run on
+wire       on60 = (sw_now ? want : model) == 2'd0;
+wire       n32 = l_mode != 0 ? l_mode == 3'd2 : have_start && text_start < 16'hC000 && !use_f;
+wire       ram_chg = on60 && (l_16k ? !ram16k : n32 && ram16k);
 wire [7:0] up = cur[7:0] >= "a" && cur[7:0] <= "z" ? cur[7:0] - 8'h20 : cur[7:0];
 
 always @(posedge clk) begin
@@ -507,11 +555,13 @@ always @(posedge clk) begin
 	// waiting there: a CLOAD we typed that never found its program (the wrong model or mode) is not a game. A tape
 	// for another model is never a game's next.
 	model_set <= 1'b0;
+	ram_set <= 1'b0;
 	old_dl_t <= dl;
 	if (dl && !old_dl_t) cont <= motor && cmt_open && !typing && (len == 0 || pos >= len);
-	if (info_done && enable && !l_next && (auto_ok && !l_above && !cont || switch)) begin
+	if (info_done && enable && !l_next && (auto_ok && !l_above && !cont || sw_now)) begin
 		rst_cnt <= 5'd31;
-		if (switch) begin model_set <= 1'b1; model_req <= want; end
+		if (sw_now) begin model_set <= 1'b1; model_req <= want; end
+		if (ram_chg) begin ram_set <= 1'b1; ram_req <= l_16k; end
 	end
 	if (dl) typing <= 1'b0;
 
@@ -558,13 +608,18 @@ end
 
 // seg: which part of the command is next (0 at the start; one more at each stop of the motor). After a stop the
 // hint shows until Return is pressed or typed.
+// A tape that came to a waiting program (cont) may be started by that program too (Slayer II's part 2): its
+// hint after a stop goes after 10 s. seg stays at its last value (a game that clicks the relay does not bring
+// the first parts back).
 reg  [3:0] seg;
 reg        hide, old_motor, key_tgl;
+reg  [9:0] s_cnt;
 always @(posedge clk) begin
 	old_motor <= motor;
 	key_tgl <= ps2_key[10];
-	if (dl || pos == 0) begin seg <= 0; hide <= 0; end
-	else if (old_motor && !motor) begin seg <= seg + 1'd1; hide <= 0; end
+	if (dl || pos == 0) begin seg <= 0; hide <= 0; s_cnt <= 0; end
+	else if (old_motor && !motor) begin seg <= seg == 4'd15 ? seg : seg + 1'd1; hide <= 0; s_cnt <= 10'd600; end
+	else if (frame && s_cnt != 0) s_cnt <= s_cnt - 1'd1;
 	if (motor) hide <= 1'b1;
 	else if (seg != 0 && ((ps2_key[10] != key_tgl && ps2_key[9] && ps2_key[7:0] == 8'h5A) ||
 	         (inj_strobe && inj_code == 8'h0D))) hide <= 1'b1;
@@ -578,18 +633,20 @@ reg  [3:0] cs;                    // its part
 reg  [1:0] bs;                    // 0 idle, 1 line 1, 2 line 2
 reg        seg_ok;                // the part exists
 reg [19:0] key, built;
-wire [19:0] key_now = {seg, mode, pages, has_cmd, own_cmd, model, need32 & ram16k, fs == F_DONE, basic, mon, g_on};
+wire [19:0] key_now = {seg, mode, pages, has_cmd, own_cmd, model, mem_note, fs == F_DONE, basic, mon, g_on};
 wire  [3:0] kseg = key[19:16];   // the part being written
 
-// line 1: "PAGES 2", "MODE 5  PAGES 3", "MODE 6", and "  32 KB" when a 16 KB PC-6001 needs 32 KB
+// line 1: "PAGES 2", "MODE 5  PAGES 3", "MODE 6", and "  32 KB" when a 16 KB PC-6001 needs 32 KB ("  16 KB"
+// when the list's tape needs 16)
+wire mem_note = model == 2'd0 && (l_16k ? !ram16k : need32 && ram16k);
 function automatic [7:0] l1_at(input [4:0] i);
 	reg [7:0] c;
 	c = " ";
 	if (model == 2'd0) begin
 		case (i)
 		5'd0: c = "P"; 5'd1: c = "A"; 5'd2: c = "G"; 5'd3: c = "E"; 5'd4: c = "S"; 5'd6: c = pg;
-		5'd9: c = need32 && ram16k ? "3" : " "; 5'd10: c = need32 && ram16k ? "2" : " ";
-		5'd12: c = need32 && ram16k ? "K" : " "; 5'd13: c = need32 && ram16k ? "B" : " ";
+		5'd9: c = !mem_note ? " " : l_16k ? "1" : "3"; 5'd10: c = !mem_note ? " " : l_16k ? "6" : "2";
+		5'd12: c = mem_note ? "K" : " "; 5'd13: c = mem_note ? "B" : " ";
 		default: ;
 		endcase
 	end
@@ -707,7 +764,7 @@ localparam [191:0] NEXT = "MOUNT THE NEXT TAPE     ";
 
 wire   hint_wait = wcnt == 6'd63;
 assign hint_force = hint_wait || m_show;
-assign hint_show = hint_wait || m_show || l_show || (ready && fs == F_DONE && has_cmd && seg_ok && !motor && (seg == 0 ? pos == 0 : !hide));
+assign hint_show = hint_wait || m_show || l_show || (ready && fs == F_DONE && has_cmd && seg_ok && !motor && (seg == 0 ? pos == 0 : !hide && !(cont && s_cnt == 0)));
 assign hint_two  = m_show || (l_show ? l_two : !hint_wait && seg == 0 && l1_on);
 
 genvar g;

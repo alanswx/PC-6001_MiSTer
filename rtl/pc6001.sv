@@ -84,6 +84,8 @@ module pc6001 #(
 	                                   // a tape
 	output            model_set,       // one clk: the game list switches OSD Model to model_req (rtl/tape_auto.sv)
 	output      [1:0] model_req,
+	output            ram_set,         // one clk: tape auto-start switches OSD Memory to ram_req (1: 16 KB)
+	output            ram_req,
 	output            cart_too_big,    // the image was larger than 16 KB (cut off)
 
 	// PC-6031 disk unit (rtl/pc6031.sv): its firmware is DISK.ROM at 5000h in the ROM download; drives 1 and 2
@@ -760,6 +762,8 @@ tape_auto tape_auto
 	.models({rs_sets, 1'b1}),
 	.model_set(model_set),
 	.model_req(model_req),
+	.ram_set(ram_set),
+	.ram_req(ram_req),
 	.dl(ioctl_download && ioctl_index[5:0] == 6'd1),
 	.wr(tape_wr && ioctl_addr[24:17] == 0),
 	.addr(ioctl_addr[16:0]),

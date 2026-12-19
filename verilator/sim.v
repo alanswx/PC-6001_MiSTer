@@ -95,19 +95,26 @@ wire        rgb_pix, HSync, VSync, HBlank, VBlank, mono;
 wire  [4:0] cidx;
 wire        tape_turbo_on;
 wire [427:0] tape_status_word;
-wire        hint_show, hint_two, hint_force;
-wire [383:0] hint_text;
+wire        hint_show /*verilator public_flat_rd*/, hint_two /*verilator public_flat_rd*/, hint_force;
+wire [383:0] hint_text /*verilator public_flat_rd*/;
 wire        tape_status_req, tape_status_ack;
 
 // OSD Model, as PC6001.sv's cfg: taken at reset; the game list can switch it (rtl/tape_auto.sv)
 reg  [1:0] model_r;
 wire       model_set;
 wire [1:0] model_req;
+reg        ram16k_r;
+wire       ram_set, ram_req;
 always @(posedge clk_sys) begin
    if (reset) model_r <= model;
    else if (model_set) begin
       model_r <= model_req;
       $display("[sim] the game list switches Model to %0d", model_req);
+   end
+   if (reset) ram16k_r <= ram16k;
+   else if (ram_set) begin
+      ram16k_r <= ram_req;
+      $display("[sim] the tape switches Memory to %0d KB", ram_req ? 16 : 32);
    end
 end
 
@@ -117,7 +124,7 @@ pc6001 #(.TURBO(TURBO)) pc6001
    .reset(reset),
    .model(model_r),
    .ioctl_wait(ioctl_wait),
-   .ram16k(ram16k),
+   .ram16k(ram16k_r),
    .tape_turbo(tape_turbo),
    .tape_rewind(tape_rewind),
    .cart_eject(1'b0),
@@ -147,7 +154,7 @@ pc6001 #(.TURBO(TURBO)) pc6001
    .tape_position(tape_position),
    .tape_length(tape_length),
    .hint_show(hint_show), .hint_two(hint_two), .hint_text(hint_text), .hint_force(hint_force),
-   .model_set(model_set), .model_req(model_req),
+   .model_set(model_set), .model_req(model_req), .ram_set(ram_set), .ram_req(ram_req),
    .cart_too_big(),
 
    .img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),

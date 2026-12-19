@@ -21,7 +21,9 @@ fixes), and otherwise the first directory given (gamelist_conflicts.txt lists th
 Model: the earliest machine the tape runs on (60, mk2, 66, sr). Mode: 1 N60-BASIC 16 KB, 2 N60-BASIC 32 KB, 3/4
 N60 Extended BASIC, 5 N60m-BASIC, 6 N66SR-BASIC. Append: hex bytes played after the image (a dump missing its
 last bytes). Empty fields: the core's own guesses (rtl/tape_auto.sv). A command that begins with {next} is a
-later part of a program (part 1 is RUN, then part 2 CLOADed over it): typed without a reset.
+later part of a program (part 1 is RUN, then part 2 CLOADed over it): typed without a reset. The command {none}:
+the program before loads and starts this tape itself: nothing is typed or shown, and its mount never resets.
+{16k} in "before": the tape needs a PC-6001 with 16 KB (auto-start sets OSD Memory).
 """
 import argparse, csv, os, re, sys, zlib
 
@@ -69,6 +71,8 @@ def readme_model(folder):
                 continue
             s = m.group(2).replace("Ｐ", "P").replace("Ｃ", "C").replace("－", "-")
             s = re.sub(r"mk2|mkⅡ", "mkII", s, flags=re.I)
+            # "また、PC-6001エミュレータの該当モードでも動作します" (and on a PC-6001 emulator's mode for it) names no machine
+            s = re.sub(r"PC-6001\s*(シリーズ)?(用)?(の)?\s*エミュレータ", "", s)
             found = []
             for k, pat in (("60", r"PC-6001(?!\s*mkII)(?![0-9A-Z])"), ("mk2", r"PC-6001\s*mkII(?!\s*SR)"),
                            ("66", r"PC-6601(?!\s*SR)"), ("sr", r"PC-6001\s*mkII\s*SR|PC-6601\s*SR")):
@@ -146,6 +150,13 @@ def script(g):
     then wait for the tape relay to close and open (a command that loads). Empty: the core's own command."""
     before = [t for t in g.get("before", "").split("\\n") if t]
     cmd = [t for t in g.get("command", "").split("\\n") if t]
+    # {16k}: 1Ah first
+    if "{16k}" in [t.lower() for t in before]:
+        g = dict(g, before="\\n".join(t for t in before if t.lower() != "{16k}"))
+        return b"\x1a" + script(g)
+    # {none}: the program before loads and starts this tape: 19h alone
+    if cmd and cmd[0].lower() == "{none}":
+        return b"\x19"
     # {next}: a later part of the last tape's program: 18h first (no reset, no menu answers: only the command)
     if cmd and cmd[0].lower() == "{next}":
         g = dict(g, command="\\n".join(cmd[1:]))

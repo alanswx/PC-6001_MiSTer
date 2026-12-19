@@ -91,7 +91,12 @@ does not place is switched up for when it shows N60m-BASIC itself (a monitor tap
 C801h, a footer's mode 3-6). Without the model's ROMs, or with auto-start Off, the corner says which model the
 tape was made for and nothing is typed. A tape the list marks as a later part ({next} in the fixes: Umibe no
 Monogatari's part 2, which calls the machine code part 1's RUN left in memory) is never reset for: once the tape
-before it was typed through, mounting it types only CLOAD and RUN; with {next} and RUN alone (Orkanoid II, Slayer: part 1 CLOADs part 2 itself and stops at Ok) RUN is typed when that load's motor stops. A BASIC header is found after up to 118 bytes of noise at the image's start (Runner). The corner says so too when a program writes a port only a later model
+before it was typed through, mounting it types only CLOAD and RUN; with {next} and RUN alone (Orkanoid II, Slayer: part 1 CLOADs part 2 itself and stops at Ok) RUN is typed when that load's motor stops. A tape the program before loads and starts itself ({none}: Slayer
+II's parts 2 and 3, Twinkling Stars' part 2) gets nothing typed or shown and no reset, whenever it is mounted. For
+a tape the list does not know that comes to a waiting program, what to type after it stops shows for 10 s only,
+and the list's model is not switched down to. Memory follows the tape as the model does: 32 KB for a tape that
+needs it, 16 KB for one the list marks ({16k}: White Road runs machine code from the 16 KB machine's text
+screen). A BASIC header is found after up to 118 bytes of noise at the image's start (Runner). The corner says so too when a program writes a port only a later model
 has, unless the list gives the tape to the running model (Door Door's PC-6001 version sets a mkII port).
 
 Turbo: while the motor relay is on, the Z80 runs 7 times as fast (27.96 MHz). The tape bytes, the 2 ms timer and

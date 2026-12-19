@@ -69,6 +69,30 @@
   withdrawn now gets that request's vector, rtl/pc6001.sv).
   Open: after a CLOAD that ends in ?OM Error the motor stays on and "MOUNT THE NEXT TAPE" shows; the new
   build on a MiSTer.
+- Testers' report 2026-12-10 (Danjuro; tapes in refs/software/pc6001/testers/danjuro_1210, runs in
+  runs/t1210w): Slayer II's "TYPE RUN" stayed over the game (part 1's RUN loads and starts part 2: the hint
+  waited for a Return nobody types): the list's {none} mark for parts 2 and 3 (nothing typed or shown, no reset
+  whenever mounted), and for an unlisted tape that comes to a waiting program the hint after a stop goes after
+  10 s. Twinkling Stars' part 2 reset the machine: the list had it as a PC-6001 tape (tools/gamelist.py read
+  "PC-6001 emulator" in the readme as the machine; 26 more mkII-only tapes had the PC-6001 from it, the Idea File
+  - Beep sets, Musha Musha, Kaze no Meikyuu) and the switch down reset; now mkII, mode 5, {none}, and no switch
+  down under a waiting program. Save Me and White Road part 2: {next} (part 1 pokes system variables a reset
+  loses). White Road also needs 16 KB (?SN Error in 860 with 32 KB: part 2 EXECs machine code it PRINTs into the
+  text screen at C2A0h): the list's {16k} mark, and OSD Memory now follows the tape under auto-start as the model
+  does (32 KB for a tape that needs it, 16 KB for a marked one: White Road, Dual, Kaiten, Nostromo). 14 tapes
+  that need 1 page in mode 2: in the list; with 2 pages in the sim Bunseki Uchusenryakusha Game
+  and Yosaku reset, Cross Rally gives ?SN Error, Kamikaze hangs, Legend ?FC Error in 180 (the others reach
+  "Sound(Y/N)?" either way: not played further). Their loaders move the machine code up over where 2 pages put
+  the stack; only Legend's case is read from the tape (a CLEAR above E000h means 1 page). In the sim: Slayer II
+  and Twinkling Stars reach the game, Save Me and White Road their titles. Open: Slayer II's part 3 (the game
+  loads it later: not reached); all of it on a MiSTer; sim: --tape-next, --tape2 more than once, the hint in
+  the log.
+- Testers' report 2026-12-15 (Danjuro; tapes in refs/software/pc6001/testers/danjuro_1215, runs in runs/sppy):
+  The Sppy (I/O) started with 2 pages (its P6T footer says 2; line 3650 is SCREEN 3,3,3) and its RUN reads the
+  title picture (6144 raw bytes to C200h, EXEC &HDB41) from a second tape. In the list: 3 pages, and the picture
+  tape {none}. CLOAD and RUN are typed, "MOUNT THE NEXT TAPE" shows, the picture loads at its mount. The loader
+  does not give up without the tape (waited 200 s on Mister 126). Seen in the sim and on Mister 126 (title, then
+  the intro text).
 - Composite for the mkII, PC-6601 and SR (done: their RGB as NTSC into the same decoder): tune against PC6001VX's
   NTSC filter and photos of real machines; the SR's 640-dot modes.
 
